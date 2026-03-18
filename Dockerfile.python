@@ -1,0 +1,42 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# Dockerfile.python — 파이프라인 워커 이미지
+#
+# 지원 아키텍처 (docker buildx):
+#   linux/amd64   — macOS Intel, Linux x86_64, Windows WSL2
+#   linux/arm64   — macOS Apple Silicon, Raspberry Pi 4/5 (64-bit)
+#   linux/arm/v7  — Raspberry Pi 3/4 (32-bit Raspberry Pi OS)
+#
+# 로컬 빌드:
+#   docker-compose -f docker-compose.worker.yml build
+#
+# 멀티 아키텍처 빌드 + 레지스트리 푸시:
+#   make build-multiarch REGISTRY=192.168.1.100:5000
+#
+# 오프라인 배포 (tar 파일):
+#   make save    → pipeline-worker.tar.gz 생성
+#   make load    → 다른 머신에서 로드
+# ══════════════════════════════════════════════════════════════════════════════
+
+# python:3.11-slim 은 amd64, arm64, arm/v7 모두 지원
+FROM python:3.11-slim
+
+# TARGETPLATFORM, TARGETARCH 는 buildx 가 자동으로 주입
+# ARG TARGETARCH
+# RUN echo "Building for: $TARGETARCH"
+
+WORKDIR /app
+
+# 의존성을 먼저 복사하여 레이어 캐시 활용
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 소스 코드
+COPY pipeline/ ./pipeline/
+COPY scripts/  ./scripts/
+
+# 환경 설정
+ENV PYTHONUNBUFFERED=1
+
+# 헬스체크 (워커 포트는 WORKER_PORT 로 결정됨)
+# HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+#   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:${WORKER_PORT:-5001}/health', timeout=3)"

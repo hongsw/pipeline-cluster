@@ -1,0 +1,44 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# Dockerfile.build — PyInstaller 크로스 플랫폼 빌드
+#
+# 지원 플랫폼:
+#   linux/amd64   — Intel/AMD PC, 서버, Windows WSL2
+#   linux/arm64   — Apple Silicon (Rosetta-free), Raspberry Pi 4/5 (64-bit)
+#   linux/arm/v7  — Raspberry Pi 3/4 (32-bit OS) → make dist-rpi
+#
+# 사용법 (Makefile 경유):
+#   make dist                    # 현재 플랫폼 macOS 바이너리
+#   make dist-linux              # linux/amd64 + linux/arm64
+#   make dist-rpi                # linux/arm/v7
+#   make dist-all                # 전체 플랫폼
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ── Stage 1: Builder ──────────────────────────────────────────────────────────
+FROM python:3.11-slim AS builder
+
+# 빌드 도구
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        binutils \
+        upx-ucl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# 의존성 먼저 설치 (레이어 캐시 최적화)
+COPY requirements.txt .
+RUN pip install --no-cache-dir pyinstaller \
+    && pip install --no-cache-dir -r requirements.txt
+
+# 소스 복사
+COPY pipeline/ ./pipeline/
+COPY pipeline-worker.spec .
+
+# PyInstaller 빌드
+RUN pyinstaller pipeline-worker.spec \
+        --distpath /dist \
+        --workpath /tmp/pyinstaller_work \
+        --noconfirm
+
+# ── Stage 2: Export (scratch — 바이너리만) ────────────────────────────────────
+FROM scratch AS export
+COPY --from=builder /dist/pipeline-worker /pipeline-worker

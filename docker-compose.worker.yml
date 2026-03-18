@@ -1,0 +1,104 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# docker-compose.worker.yml — 원격 머신 워커 전용 컴포즈
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# 인트라넷의 임의의 머신에서 워커를 Docker로 실행합니다.
+# Elixir 오케스트레이터는 다른 머신에서 실행 중이어야 합니다.
+#
+# ── 실행 방법 ──────────────────────────────────────────────────────────────
+#
+#   [Linux — network_mode:host 자동 IP 감지]
+#   ORCHESTRATOR_URL=http://192.168.1.100:4001 docker-compose -f docker-compose.worker.yml up
+#
+#   [macOS / 명시적 IP 설정]
+#   ORCHESTRATOR_URL=http://192.168.1.100:4001 \
+#   WORKER_HOST=192.168.1.101 \
+#   docker-compose -f docker-compose.worker.yml up
+#
+#   [특정 팀만 실행]
+#   ORCHESTRATOR_URL=http://192.168.1.100:4001 WORKER_HOST=192.168.1.101 \
+#   docker-compose -f docker-compose.worker.yml up worker-planner worker-implementer
+#
+#   [빌드 없이 — 이미지가 이미 있는 경우]
+#   docker-compose -f docker-compose.worker.yml up --no-build
+#
+# ── 환경변수 ──────────────────────────────────────────────────────────────
+#   ORCHESTRATOR_URL  (필수) 오케스트레이터 주소   예: http://192.168.1.100:4001
+#   WORKER_HOST       (macOS 필수) 이 머신의 LAN IP 예: 192.168.1.101
+#   ANTHROPIC_API_KEY (선택) 없으면 MockClaudeClient 사용
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Linux는 network_mode: host 로 실행 권장 (자동 IP 감지)
+# macOS는 ports 매핑 + WORKER_HOST 명시 필요
+
+x-worker-common: &worker-common
+  build:
+    context: .
+    dockerfile: Dockerfile.python
+  environment:
+    - ORCHESTRATOR_URL=${ORCHESTRATOR_URL:?ORCHESTRATOR_URL 필수. 예: http://192.168.1.100:4001}
+    - WORKER_HOST=${WORKER_HOST:-}
+    - DEVICE_NAME=${DEVICE_NAME:-}
+    - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+  restart: unless-stopped
+
+services:
+  worker-planner:
+    <<: *worker-common
+    command: python -m pipeline.workers.planner_worker
+    environment:
+      - ORCHESTRATOR_URL=${ORCHESTRATOR_URL}
+      - WORKER_PORT=5001
+      - WORKER_HOST=${WORKER_HOST:-}
+      - DEVICE_NAME=${DEVICE_NAME:-${HOSTNAME:-worker}}-planner
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    ports:
+      - "5001:5001"
+
+  worker-implementer:
+    <<: *worker-common
+    command: python -m pipeline.workers.implementer_worker
+    environment:
+      - ORCHESTRATOR_URL=${ORCHESTRATOR_URL}
+      - WORKER_PORT=5002
+      - WORKER_HOST=${WORKER_HOST:-}
+      - DEVICE_NAME=${DEVICE_NAME:-${HOSTNAME:-worker}}-implementer
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    ports:
+      - "5002:5002"
+
+  worker-validator:
+    <<: *worker-common
+    command: python -m pipeline.workers.validator_worker
+    environment:
+      - ORCHESTRATOR_URL=${ORCHESTRATOR_URL}
+      - WORKER_PORT=5003
+      - WORKER_HOST=${WORKER_HOST:-}
+      - DEVICE_NAME=${DEVICE_NAME:-${HOSTNAME:-worker}}-validator
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    ports:
+      - "5003:5003"
+
+  worker-demo:
+    <<: *worker-common
+    command: python -m pipeline.workers.demo_worker
+    environment:
+      - ORCHESTRATOR_URL=${ORCHESTRATOR_URL}
+      - WORKER_PORT=5004
+      - WORKER_HOST=${WORKER_HOST:-}
+      - DEVICE_NAME=${DEVICE_NAME:-${HOSTNAME:-worker}}-demo
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    ports:
+      - "5004:5004"
+
+  worker-analyzer:
+    <<: *worker-common
+    command: python -m pipeline.workers.analyzer_worker
+    environment:
+      - ORCHESTRATOR_URL=${ORCHESTRATOR_URL}
+      - WORKER_PORT=5005
+      - WORKER_HOST=${WORKER_HOST:-}
+      - DEVICE_NAME=${DEVICE_NAME:-${HOSTNAME:-worker}}-analyzer
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    ports:
+      - "5005:5005"
