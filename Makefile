@@ -34,7 +34,10 @@ deploy: ## 원격 머신에 파일 전송 후 조인  [HOST=user@ip] [PORT=22] [
 		-e "ssh -p $$SSH_PORT" \
 		pipeline/ $(HOST):~/pipeline-worker/pipeline/; \
 	rsync -az -e "ssh -p $$SSH_PORT" \
-		scripts/join.py scripts/leave.py requirements.txt \
+		scripts/join.py scripts/leave.py \
+		$(HOST):~/pipeline-worker/scripts/; \
+	rsync -az -e "ssh -p $$SSH_PORT" \
+		requirements.txt \
 		$(HOST):~/pipeline-worker/; \
 	echo "✅ 전송 완료"; \
 	echo "🚀 클러스터 조인 중..."; \
@@ -174,18 +177,30 @@ dist-linux: _ensure-builder ## linux/amd64 + linux/arm64 바이너리 빌드 (Do
 		rm -rf dist/_tmp && \
 		echo "  ✅ dist/pipeline-worker-linux-arm64"
 
-dist-rpi: _ensure-builder ## linux/arm/v7 바이너리 빌드 (Raspberry Pi 3 32-bit)
+dist-rpi: _ensure-builder ## linux/arm/v7 바이너리 빌드 (Raspberry Pi 3/4 32-bit)
 	@echo "🔨 Raspberry Pi (arm/v7) 바이너리 빌드 중..."
 	@mkdir -p dist/_tmp && \
 		docker buildx build --file Dockerfile.build \
 			--target export --output type=local,dest=dist/_tmp \
 			--platform linux/arm/v7 \
 			--builder $(_BUILDER) . && \
-		mv dist/_tmp/pipeline-worker dist/pipeline-worker-linux-arm && \
+		mv dist/_tmp/pipeline-worker dist/pipeline-worker-linux-armv7 && \
 		rm -rf dist/_tmp && \
-		echo "✅ dist/pipeline-worker-linux-arm"
+		echo "✅ dist/pipeline-worker-linux-armv7"
 
-dist-all: dist-mac dist-linux dist-rpi ## 모든 플랫폼 바이너리 빌드
+dist-pizero: _ensure-builder ## linux/arm/v6 바이너리 빌드 (Raspberry Pi Zero W / Pi 1)
+	@echo "🔨 Raspberry Pi Zero W (arm/v6) 바이너리 빌드 중..."
+	@echo "⚠️  QEMU armv6 에뮬레이션 — 빌드에 10~20분 소요됩니다"
+	@mkdir -p dist/_tmp && \
+		docker buildx build --file Dockerfile.build \
+			--target export --output type=local,dest=dist/_tmp \
+			--platform linux/arm/v6 \
+			--builder $(_BUILDER) . && \
+		mv dist/_tmp/pipeline-worker dist/pipeline-worker-linux-armv6 && \
+		rm -rf dist/_tmp && \
+		echo "✅ dist/pipeline-worker-linux-armv6  (Pi Zero W / Pi 1 전용)"
+
+dist-all: dist-mac dist-linux dist-rpi dist-pizero ## 모든 플랫폼 바이너리 빌드
 	@echo ""
 	@echo "✅ 전체 빌드 완료:"
 	@ls -lh dist/pipeline-worker-* 2>/dev/null | awk '{print "  " $$5 "\t" $$9}'
